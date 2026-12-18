@@ -2,8 +2,10 @@
 data/*
 !data/.gitkeep
 
-# 비밀 정보
+# 비밀 정보 (KRX 아이디/비밀번호 등). 예시 파일(.env.example)만 올려요.
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/

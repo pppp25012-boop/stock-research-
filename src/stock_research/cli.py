@@ -63,6 +63,9 @@ def run(args) -> dict[str, pd.DataFrame]:
 
 
 def _collect_krx_extra(row, args, data_dir: Path) -> None:
+    if not collect.has_krx_login():
+        print("       + 건너뜀: .env 에 KRX_ID, KRX_PW 가 없어요 (README 의 'pykrx 로그인 설정' 참고)")
+        return
     jobs = []
     if row.asset_type == "etf":
         jobs.append(("KR_nav", collect.fetch_kr_etf_nav))
@@ -74,7 +77,7 @@ def _collect_krx_extra(row, args, data_dir: Path) -> None:
             storage.save(df, storage.raw_path(row.ticker, folder, args.format, data_dir))
             print(f"       + {folder} {len(df)}행")
         except Exception as e:
-            print(f"       + {folder} 실패: {e} (KRX_ID/KRX_PW 환경 변수를 확인하세요)")
+            print(f"       + {folder} 실패: {e} (.env 의 KRX_ID/KRX_PW 를 확인하세요)")
 
 
 def main(argv=None):

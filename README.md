@@ -85,15 +85,22 @@ jupyter lab notebooks/01_data_collection.ipynb
 
 ### pykrx 로그인 설정 (선택)
 
-최근 pykrx는 KRX 정보데이터시스템 로그인이 필요해요.
+최근 pykrx는 KRX 정보데이터시스템 로그인이 필요해요. 아이디와 비밀번호는 **`.env` 파일**에 적어 두면 코드가 자동으로 읽어요.
 
 1. [data.krx.co.kr](https://data.krx.co.kr)에서 회원가입
-2. 환경 변수 설정 (`.env.example` 참고, `.env` 파일은 git에 올라가지 않아요)
+2. 예시 파일을 복사해서 `.env` 만들기
    ```bash
-   export KRX_ID=아이디
-   export KRX_PW=비밀번호
+   cp .env.example .env        # Windows: copy .env.example .env
    ```
-3. `python -m stock_research.cli --start 2024-01-01 --with-krx`
+3. `.env`를 열어 값 채우기
+   ```
+   KRX_ID=내아이디
+   KRX_PW=내비밀번호
+   ```
+4. `python -m stock_research.cli --start 2024-01-01 --with-krx`
+
+> `.env`는 `.gitignore`에 들어 있어서 `git add .`를 해도 GitHub에 올라가지 않아요.
+> `git status`에 `.env`가 보이지 않는지 한 번 확인해 보세요. 비밀번호는 코드나 노트북에 직접 쓰지 마세요.
 
 ## 관심 종목 바꾸기
 

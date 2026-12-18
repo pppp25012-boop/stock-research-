@@ -46,6 +46,7 @@ def fake_sources(monkeypatch):
     monkeypatch.setattr(collect, "_fdr", lambda: fdr)
     monkeypatch.setattr(collect, "_yf", lambda: yf)
     monkeypatch.setattr(collect, "_krx", lambda: krx)
+    monkeypatch.setattr(collect, "has_krx_login", lambda: True)
 
 
 def test_fetch_kr_standard_columns(fake_sources):
@@ -97,3 +98,36 @@ def test_cli_end_to_end(fake_sources, tmp_path, fmt):
 
     panel = storage.load(tmp_path / "data" / "processed" / f"adj_close.{fmt}")
     assert list(panel.columns) == ["005930", "069500", "^GSPC"]
+
+
+def test_load_env_reads_dotenv_from_parent_folder(tmp_path, monkeypatch):
+    # 노트북처럼 하위 폴더(notebooks/)에서 실행해도 루트의 .env 를 찾는지 확인
+    (tmp_path / ".env").write_text("KRX_ID=tester\nKRX_PW=secret\n", encoding="utf-8")
+    sub = tmp_path / "notebooks"
+    sub.mkdir()
+    monkeypatch.chdir(sub)
+    for key in ("KRX_ID", "KRX_PW"):  # 테스트가 끝나면 원래 상태로 되돌아가게 기록해 둬요
+        monkeypatch.setenv(key, "")
+        monkeypatch.delenv(key)
+
+    assert collect.has_krx_login()
+    import os
+    assert os.environ["KRX_ID"] == "tester"
+
+
+def test_cli_skips_krx_without_login(fake_sources, tmp_path, monkeypatch):
+    monkeypatch.setattr(collect, "has_krx_login", lambda: False)
+    wl = tmp_path / "wl.csv"
+    wl.write_text("ticker,name,market,asset_type\n069500,KODEX 200,KR,etf\n", encoding="utf-8")
+    cli.run(cli.parse_args(["--watchlist", str(wl), "--data-dir", str(tmp_path / "data"), "--with-krx"]))
+    assert not (tmp_path / "data" / "raw" / "KR_nav").exists()
+
+
+def test_env_file_is_gitignored():
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ignored = subprocess.run(["git", "check-ignore", "-q", ".env"], cwd=root).returncode == 0
+    example_ignored = subprocess.run(["git", "check-ignore", "-q", ".env.example"], cwd=root).returncode == 0
+    assert ignored and not example_ignored

@@ -3,6 +3,7 @@ pyarrow>=15
 finance-datareader>=0.9.90
 pykrx>=1.2
 yfinance>=0.2.50
+python-dotenv>=1.0
 matplotlib>=3.8
 jupyter
 pytest>=8
