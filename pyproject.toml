@@ -16,6 +16,8 @@ dependencies = [
     "python-dotenv>=1.0",
     "matplotlib>=3.8",
     "scipy>=1.11",
+    "streamlit>=1.50",
+    "plotly>=5.20",
 ]
 
 [project.optional-dependencies]
