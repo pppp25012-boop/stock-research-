@@ -8,8 +8,8 @@
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1. 데이터 수집 | pykrx, FinanceDataReader, yfinance로 국내외 주식/ETF 시세 수집, 저장 | 완료 |
-| 2. 기초 분석 | 수익률, 변동성, MDD, 상관관계, 베타 | 진행 중 |
-| 3. 포트폴리오 이론 | 효율적 투자선, 샤프지수 최대화, 최소분산, 리밸런싱 백테스트 | |
+| 2. 기초 분석 | 수익률, 변동성, MDD, 상관관계, 베타 | 완료 |
+| 3. 포트폴리오 이론 | 효율적 투자선, 샤프지수 최대화, 최소분산, 리밸런싱 백테스트 | 진행 중 |
 | 4. 대시보드 | Streamlit으로 종목 선택 → 성과, 비중 시각화 | |
 | 5. 인프라 | PostgreSQL 저장, Airflow 매일 수집, Docker, AWS/GCP 배포 | |
 
@@ -22,11 +22,13 @@ stock-research-/
 │   ├── collect.py                # 데이터 소스별 수집 함수 (결과 컬럼을 하나로 통일)
 │   ├── storage.py                # parquet/csv 저장, 불러오기, 종목들을 한 표로 묶기
 │   ├── analysis.py               # 2단계: 수익률, 변동성, MDD, 베타, 상관관계
+│   ├── portfolio.py              # 3단계: 샤프지수, 효율적 투자선, 최적화, 리밸런싱 백테스트
 │   ├── cli.py                    # watchlist 전체를 한 번에 수집하는 명령
 │   └── plotting.py               # 차트 한글 폰트 자동 설정
 ├── notebooks/01_data_collection.ipynb   # 1단계 실습 노트북
 ├── notebooks/02_basic_analysis.ipynb    # 2단계 실습 노트북 (지표 설명 + 차트 읽는 법)
-├── docs/glossary.md              # 용어 정리 (1~2단계)
+├── notebooks/03_portfolio.ipynb         # 3단계 실습 노트북 (분산투자, 효율적 투자선, 리밸런싱)
+├── docs/glossary.md              # 용어 정리 (1~3단계)
 ├── tests/                        # 인터넷 없이 도는 테스트
 └── data/                         # 수집 결과 (git에는 올리지 않음)
 ```
@@ -97,11 +99,29 @@ analysis.correlation_matrix(returns)                         # 상관관계 표
 analysis.summary(prices, benchmarks="KS11")                  # 한눈에 보는 성적표
 ```
 
-### 4) 노트북으로 실습
+### 4) 포트폴리오 (3단계)
+
+```python
+from stock_research import portfolio
+
+assets  = ["069500", "360750", "148070", "132030"]           # 한국 주식, 미국 주식(원화), 국고채, 금
+rets    = portfolio.prepare_returns(prices[assets])           # 날짜 맞추기 + 일간 수익률
+portfolio.sharpe_ratio(rets, risk_free=0.03)                  # 자산별 샤프지수
+w_ms = portfolio.max_sharpe_weights(rets, risk_free=0.03, bounds=(0, 0.4))   # 샤프 최대 (한 자산 최대 40%)
+w_mv = portfolio.min_variance_weights(rets)                   # 최소분산
+portfolio.efficient_frontier(rets)                            # 효율적 투자선
+bt = portfolio.backtest(prices[assets], w_ms, rebalance="Q", cost=0.001)    # 분기 리밸런싱 백테스트
+bt.value                                                      # 평가금액
+```
+
+미국 종목(달러)을 섞을 때는 `portfolio.to_krw(prices, usdkrw, ["SPY"])`로 원화로 바꾸고, `prepare_returns(..., freq="W-FRI")`로 주간 수익률을 쓰세요.
+
+### 5) 노트북으로 실습
 
 ```bash
 jupyter lab notebooks/01_data_collection.ipynb   # 1단계: 수집
 jupyter lab notebooks/02_basic_analysis.ipynb    # 2단계: 기초 분석
+jupyter lab notebooks/03_portfolio.ipynb         # 3단계: 포트폴리오 이론
 ```
 
 차트의 한글 폰트는 `set_korean_font()`가 운영체제에 맞게 자동으로 골라요 (Mac: AppleGothic, Windows: 맑은 고딕).
