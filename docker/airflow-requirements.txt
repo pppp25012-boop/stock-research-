@@ -1,0 +1,6 @@
+# Airflow 컨테이너에 더 설치할 것 (pandas, pyarrow, SQLAlchemy, psycopg 는 Airflow 이미지에 이미 있어요)
+finance-datareader>=0.9.90
+yfinance>=0.2.50
+pykrx>=1.2
+python-dotenv>=1.0
+pytest>=8                 # 컨테이너 안에서 DAG 테스트 돌릴 때

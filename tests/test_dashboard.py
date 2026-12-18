@@ -149,3 +149,46 @@ def test_refresh_data_runs_collection(tmp_path, monkeypatch):
     log = dashboard.refresh_data("2023-01-01", wl, tmp_path)
     assert "[OK]" in log and "환율: 저장 완료" in log
     assert dashboard.load_prices(tmp_path).shape == (5, 3)
+
+
+# --- 5단계: DB 먼저, 안 되면 parquet ----------------------------------------------
+
+def test_load_prices_auto_prefers_db_then_falls_back(tmp_path, db_engine):
+    from stock_research import db
+
+    storage.save(_prices(5), dashboard.adj_close_path(tmp_path))
+
+    # DB 설정이 없으면 parquet
+    prices, source = dashboard.load_prices_auto(tmp_path)
+    assert source == dashboard.PARQUET and prices.shape == (5, 3)
+
+    # DB 가 비어 있어도 parquet
+    prices, source = dashboard.load_prices_auto(tmp_path, engine=db_engine)
+    assert source == dashboard.PARQUET
+
+    # DB 에 데이터가 있으면 DB
+    db.upsert_tickers(db_engine, WATCHLIST)
+    df = _prices(4)[["SPY"]].rename(columns={"SPY": "close"}).assign(adj_close=lambda d: d["close"])
+    db.upsert_prices(db_engine, "SPY", df)
+    prices, source = dashboard.load_prices_auto(tmp_path, engine=db_engine)
+    assert source == dashboard.POSTGRES and list(prices.columns) == ["SPY"] and len(prices) == 4
+
+
+def test_load_prices_auto_survives_db_down(tmp_path):
+    from stock_research import db
+
+    storage.save(_prices(5), dashboard.adj_close_path(tmp_path))
+    broken = db.get_engine(f"sqlite:///{tmp_path}/no_such_dir/x.db")  # 연결이 안 되는 DB
+    prices, source = dashboard.load_prices_auto(tmp_path, engine=broken)
+    assert source == dashboard.PARQUET and prices.shape == (5, 3)
+
+
+def test_load_usdkrw_auto(tmp_path, db_engine):
+    from stock_research import db
+
+    assert dashboard.load_usdkrw_auto(tmp_path, engine=None) is None
+    fx = pd.Series([1300.0], index=pd.to_datetime(["2024-01-02"]), name="usdkrw")
+    storage.save(fx.to_frame(), dashboard.usdkrw_path(tmp_path))
+    assert dashboard.load_usdkrw_auto(tmp_path, engine=db_engine).tolist() == [1300.0]  # DB 비어 있음 -> 파일
+    db.upsert_fx(db_engine, pd.Series([1400.0], index=pd.to_datetime(["2024-01-03"])))
+    assert dashboard.load_usdkrw_auto(tmp_path, engine=db_engine).tolist() == [1400.0]
