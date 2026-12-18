@@ -1,0 +1,113 @@
+# 5단계: 내 컴퓨터에서 돌리는 데이터 인프라 (돈 안 들어요)
+#
+#   docker compose up -d      켜기 (처음엔 이미지를 받고 만드느라 몇 분 걸려요)
+#   docker compose ps         상태 보기
+#   docker compose logs -f airflow   로그 보기 (Ctrl + C 로 빠져나오기)
+#   docker compose down       끄기 (데이터는 남아요)
+#
+# 서비스 4개
+#   postgres   시세를 저장하는 데이터베이스                     localhost:5432
+#   airflow    매일 저녁 수집 -> 적재를 자동으로 돌리는 일정 관리자  http://localhost:8080
+#   streamlit  4단계 대시보드 (DB 에서 읽어요)                   http://localhost:8501
+#   adminer    DB 안의 표를 브라우저로 구경하는 도구               http://localhost:8081
+#
+# 비밀번호 같은 값은 .env 파일에서 읽어요 (.env.example 을 복사해서 만드세요).
+
+x-stock-env: &stock-env
+  # 컨테이너끼리는 서비스 이름(postgres)으로 서로를 찾아요. 그래서 localhost 가 아니에요.
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-stock}:${POSTGRES_PASSWORD:?.env 에 POSTGRES_PASSWORD 를 적어 주세요}@postgres:5432/${POSTGRES_DB:-stock}
+  STOCK_DATA_DIR: /opt/stock/data
+  STOCK_WATCHLIST: /opt/stock/config/watchlist.csv
+  TZ: Asia/Seoul
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stock}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env 에 POSTGRES_PASSWORD 를 적어 주세요}
+      POSTGRES_DB: ${POSTGRES_DB:-stock}
+      TZ: Asia/Seoul
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data           # DB 파일은 Docker 볼륨에 보관 (down 해도 남아요)
+      - ./docker/postgres/01_create_airflow_db.sh:/docker-entrypoint-initdb.d/01_create_airflow_db.sh:ro
+      - ./src/stock_research/schema.sql:/docker-entrypoint-initdb.d/02_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow.Dockerfile
+    image: stock-research-airflow
+    restart: unless-stopped
+    # standalone: 웹 화면, 스케줄러 등 Airflow 부품을 컨테이너 하나에서 다 돌려요 (공부용으로 가벼움).
+    command: standalone
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *stock-env
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-stock}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor        # 작업을 이 컨테이너 안에서 바로 실행 (Celery, Redis 불필요)
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"         # 예제 DAG 수십 개는 숨겨요
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Seoul
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"   # 켜자마자 일정대로 돌게
+      # 내 컴퓨터에서만 쓰니까 로그인 없이 관리자로 들어가요. (인터넷에 공개하는 서버라면 절대 이러면 안 돼요)
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/stock/src
+      - ./config:/opt/stock/config
+      - ./data:/opt/stock/data
+      - ./tests:/opt/stock/tests:ro                # 컨테이너 안에서 DAG 테스트를 돌릴 때
+      - ./dags:/opt/stock/dags:ro
+      - airflow-logs:/opt/airflow/logs
+
+  streamlit:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    image: stock-research-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *stock-env
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./app:/opt/stock/app
+      - ./src:/opt/stock/src
+      - ./config:/opt/stock/config
+      - ./data:/opt/stock/data
+
+  adminer:
+    image: adminer:5
+    restart: unless-stopped
+    command: ["php", "-S", "0.0.0.0:8080", "-t", "/var/www/html"]   # IPv6 가 꺼진 컴퓨터에서도 뜨게
+    depends_on:
+      - postgres
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "8081:8080"
+
+volumes:
+  pgdata:
+  airflow-logs:

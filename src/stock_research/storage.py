@@ -51,6 +51,19 @@ def load_price(ticker: str, market: str, fmt: str = "parquet", data_dir: Path = 
     return load(raw_path(ticker, market, fmt, data_dir))
 
 
+def merge_save(df: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """이미 저장된 파일에 새 데이터를 이어 붙여 저장해요 (5단계: 매일 최근 며칠만 받을 때).
+
+    같은 날짜가 겹치면 새 데이터로 바꿔요. 합친 전체 표를 돌려줘요.
+    """
+    path = Path(path)
+    if path.exists():
+        old = load(path)
+        df = pd.concat([old[~old.index.isin(df.index)], df]).sort_index()
+    save(df, path)
+    return df
+
+
 def build_panel(frames: dict[str, pd.DataFrame], field: str = "adj_close") -> pd.DataFrame:
     """여러 종목의 한 컬럼(기본: 수정종가)을 옆으로 붙여 한 표로 만들어요.
 

@@ -5,6 +5,7 @@
 
 이 모듈에서 하는 일
     1. 데이터 불러오기       load_watchlist, load_prices, load_usdkrw, refresh_data
+                             load_prices_auto, load_usdkrw_auto (5단계: DB 먼저, 안 되면 parquet)
     2. 종목, 기간 고르기     ticker_labels, period_start, slice_period
     3. 통화, 주기 맞추기     usd_tickers, is_mixed_market, convert_to_krw, return_freq
     4. 화면용 표 만들기      normalize, metrics_table, weights_from_percent, strategy_weights
@@ -15,13 +16,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 import pandas as pd
 
-from . import analysis, cli, portfolio, storage
+from . import analysis, cli, db, pipeline, portfolio, storage
 
 PERIOD_PRESETS = {"6개월": 6, "1년": 12, "3년": 36, "5년": 60, "전체": None}
 REBALANCE_OPTIONS = {"안 함 (바이앤홀드)": None, "매월": "M", "분기마다": "Q", "매년": "Y"}
@@ -98,7 +100,64 @@ def refresh_data(
         cli.run(args)
     fx = load_usdkrw(data_dir, start=start, refresh=True)
     buf.write("\n원/달러 환율: " + ("저장 완료" if fx is not None else "받지 못했어요 (이전 파일도 없음)"))
+    engine = db_engine()
+    if engine is not None:  # 5단계: DB 를 쓰고 있으면 받은 파일을 DB 에도 넣어요
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                db.init_schema(engine)
+                res = pipeline.backfill_from_parquet(engine, load_watchlist(watchlist_path), Path(data_dir))
+            buf.write(f"\nPostgreSQL 적재: {len(res['loaded'])}종목, 환율 {res['fx_rows']}행")
+        except Exception as e:  # noqa: BLE001
+            buf.write(f"\nPostgreSQL 적재 실패 (파일에는 저장됐어요): {e}")
     return buf.getvalue()
+
+
+# --- 1-2. 5단계: PostgreSQL 에서 먼저 읽고, 안 되면 parquet 파일 ---------------------------
+
+PARQUET = "parquet 파일"
+POSTGRES = "PostgreSQL"
+
+
+@lru_cache(maxsize=4)
+def _engine_for(url: str):
+    return db.get_engine(url)
+
+
+def db_engine():
+    """.env 에 DB 설정이 있으면 연결 도구를, 없으면 None 을 돌려줘요."""
+    url = db.database_url()
+    return _engine_for(url) if url else None
+
+
+def load_prices_auto(data_dir: str | Path = "data", engine="auto") -> tuple[pd.DataFrame | None, str]:
+    """수정종가 표와 '어디서 읽었는지'를 돌려줘요.
+
+    DB 에 연결되고 데이터가 있으면 PostgreSQL 에서, 아니면(설정 없음, Docker 꺼짐, 테이블 비어 있음)
+    1단계의 parquet 파일에서 읽어요. engine=None 이면 DB 를 안 써요.
+    """
+    engine = db_engine() if engine == "auto" else engine
+    if engine is not None:
+        try:
+            prices = db.read_adj_close(engine)
+            if not prices.empty:
+                return prices, POSTGRES
+        except Exception:  # noqa: BLE001 - DB 가 꺼져 있어도 화면은 떠야 해요
+            pass
+    return load_prices(data_dir), PARQUET
+
+
+def load_usdkrw_auto(data_dir: str | Path = "data", engine="auto") -> pd.Series | None:
+    """원/달러 환율. DB 에 있으면 DB, 없으면 저장된 parquet 파일 (없으면 None)."""
+    engine = db_engine() if engine == "auto" else engine
+    if engine is not None:
+        try:
+            fx = db.read_fx(engine)
+            if fx is not None and not fx.empty:
+                return fx
+        except Exception:  # noqa: BLE001
+            pass
+    path = usdkrw_path(data_dir)
+    return storage.load(path)["usdkrw"] if path.exists() else None
 
 
 # --- 2. 종목, 기간 고르기 -------------------------------------------------------

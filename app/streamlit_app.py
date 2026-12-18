@@ -2,6 +2,9 @@
 
 실행 (프로젝트 폴더에서, .venv 를 켠 상태로)
     streamlit run app/streamlit_app.py
+    또는 docker compose up -d 후 http://localhost:8501 (5단계)
+
+데이터는 PostgreSQL 에서 먼저 읽고, DB 가 꺼져 있거나 비어 있으면 data/ 의 parquet 파일을 읽어요.
 
 화면 구성
     왼쪽 사이드바  데이터 새로 받기, 종목, 기간, 무위험수익률 고르기
@@ -44,15 +47,15 @@ def _mtime(path: Path) -> float:
     return path.stat().st_mtime if path.exists() else 0.0
 
 
-@st.cache_data
-def _load_prices(mtime: float) -> pd.DataFrame | None:
-    return dashboard.load_prices(DATA_DIR)
+# ttl=300: DB 는 Airflow 가 바꿔 놓을 수 있어서 5분마다 다시 읽어요.
+@st.cache_data(ttl=300)
+def _load_prices(mtime: float) -> tuple[pd.DataFrame | None, str]:
+    return dashboard.load_prices_auto(DATA_DIR)
 
 
-@st.cache_data
+@st.cache_data(ttl=300)
 def _load_usdkrw(mtime: float) -> pd.Series | None:
-    path = dashboard.usdkrw_path(DATA_DIR)
-    return dashboard.storage.load(path)["usdkrw"] if path.exists() else None
+    return dashboard.load_usdkrw_auto(DATA_DIR)
 
 
 @st.cache_data(show_spinner="효율적 투자선을 계산하고 있어요...")
@@ -124,7 +127,7 @@ with st.sidebar.expander("🔄 데이터 새로 받기", expanded=False):
     if "refresh_log" in st.session_state:
         st.code(st.session_state["refresh_log"], language=None)
 
-prices_all = _load_prices(_mtime(dashboard.adj_close_path(DATA_DIR)))
+prices_all, data_source = _load_prices(_mtime(dashboard.adj_close_path(DATA_DIR)))
 if prices_all is None or prices_all.empty:
     st.title("포트폴리오 분석 대시보드")
     st.info(
@@ -135,6 +138,7 @@ if prices_all is None or prices_all.empty:
 
 st.sidebar.caption(
     f"저장된 데이터: {prices_all.index.min():%Y-%m-%d} ~ {prices_all.index.max():%Y-%m-%d}, {prices_all.shape[1]}종목"
+    f" · 출처: {data_source}"
 )
 
 available = [t for t in watch_order if t in prices_all.columns] + [
