@@ -4,6 +4,8 @@ ticker,name,market,asset_type
 035420,NAVER,KR,stock
 069500,KODEX 200,KR,etf
 360750,TIGER 미국S&P500,KR,etf
+148070,국고채10년 ETF,KR,etf
+132030,KODEX 골드선물(H),KR,etf
 AAPL,Apple,US,stock
 MSFT,Microsoft,US,stock
 SPY,SPDR S&P 500 ETF,US,etf
