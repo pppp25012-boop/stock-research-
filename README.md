@@ -9,20 +9,22 @@
 |---|---|---|
 | 1. 데이터 수집 | pykrx, FinanceDataReader, yfinance로 국내외 주식/ETF 시세 수집, 저장 | 완료 |
 | 2. 기초 분석 | 수익률, 변동성, MDD, 상관관계, 베타 | 완료 |
-| 3. 포트폴리오 이론 | 효율적 투자선, 샤프지수 최대화, 최소분산, 리밸런싱 백테스트 | 진행 중 |
-| 4. 대시보드 | Streamlit으로 종목 선택 → 성과, 비중 시각화 | |
+| 3. 포트폴리오 이론 | 효율적 투자선, 샤프지수 최대화, 최소분산, 리밸런싱 백테스트 | 완료 |
+| 4. 대시보드 | Streamlit으로 종목 선택 → 성과, 비중 시각화 | 진행 중 |
 | 5. 인프라 | PostgreSQL 저장, Airflow 매일 수집, Docker, AWS/GCP 배포 | |
 
 ## 폴더 구조
 
 ```
 stock-research-/
+├── app/streamlit_app.py          # 4단계: 대시보드 화면 (streamlit run 으로 실행)
 ├── config/watchlist.csv          # 관심 종목 목록 (여기에 종목을 추가/삭제하세요)
 ├── src/stock_research/
 │   ├── collect.py                # 데이터 소스별 수집 함수 (결과 컬럼을 하나로 통일)
 │   ├── storage.py                # parquet/csv 저장, 불러오기, 종목들을 한 표로 묶기
 │   ├── analysis.py               # 2단계: 수익률, 변동성, MDD, 베타, 상관관계
 │   ├── portfolio.py              # 3단계: 샤프지수, 효율적 투자선, 최적화, 리밸런싱 백테스트
+│   ├── dashboard.py              # 4단계: 대시보드용 계산 (데이터 불러오기, 기간, 통화, 성적표)
 │   ├── cli.py                    # watchlist 전체를 한 번에 수집하는 명령
 │   └── plotting.py               # 차트 한글 폰트 자동 설정
 ├── notebooks/01_data_collection.ipynb   # 1단계 실습 노트북
@@ -138,6 +140,22 @@ python -m ipykernel install --user --name stock-research --display-name "Python 
 
 노트북 오른쪽 위 커널 선택(또는 메뉴 Kernel → Change Kernel)에서 **Python (stock-research)** 를 고르세요.
 제대로 골랐는지는 노트북에서 `import sys; print(sys.executable)`을 실행해 `.venv/bin/python`이 나오는지 보면 돼요.
+
+### 6) 대시보드 (4단계)
+
+```bash
+source .venv/bin/activate
+pip install -r requirements.txt          # streamlit, plotly 가 새로 추가됐어요
+streamlit run app/streamlit_app.py
+```
+
+브라우저가 자동으로 열려요 (안 열리면 터미널에 나온 `http://localhost:8501` 을 여세요). 끌 때는 터미널에서 `Ctrl + C`.
+
+- 왼쪽에서 **종목, 기간, 무위험수익률**을 고르면 모든 탭이 바로 바뀌어요.
+- 탭: 📈 성과(첫날=100 가격, 낙폭) · 📋 지표(수익률, 변동성, MDD, 샤프지수) · 🔗 상관관계 · 🎯 효율적 투자선(샤프최대, 최소분산 비중) · 🔁 리밸런싱 백테스트(비중, 주기, 거래비용 조절)
+- 데이터는 `data/processed/adj_close.parquet`(1단계 결과)를 읽어요. 사이드바 **🔄 데이터 새로 받기**를 누르면 관심 종목 전체와 원/달러 환율을 다시 받아요.
+- 미국 종목을 섞으면 원화로 환산하고(환율 효과 포함), 포트폴리오 계산은 주간 수익률로 해요. KOSPI, S&P500 같은 지수는 직접 살 수 없어서 포트폴리오 탭에서는 빠지고 백테스트의 비교 대상으로만 써요.
+- `streamlit` 명령을 못 찾는다고 나오면 `.venv` 가 켜져 있는지, `which streamlit` 이 `.venv/bin/streamlit` 인지 확인하세요.
 
 ## 데이터 소스
 
