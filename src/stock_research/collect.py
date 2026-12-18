@@ -14,10 +14,13 @@
 데이터 소스
     - 국내 주식/ETF/지수: FinanceDataReader (네이버 금융 기반, 로그인 필요 없음)
     - 해외 주식/ETF/지수: yfinance (Yahoo Finance)
-    - 국내 ETF NAV, 시가총액: pykrx (KRX 정보데이터시스템, KRX_ID/KRX_PW 환경 변수 필요)
+    - 국내 ETF NAV, 시가총액: pykrx (KRX 정보데이터시스템 로그인 필요.
+      프로젝트 루트의 .env 파일에 KRX_ID, KRX_PW 를 적어 두면 자동으로 읽어요)
 """
 
 from __future__ import annotations
+
+import os
 
 import pandas as pd
 
@@ -40,7 +43,30 @@ def _yf():
     return yf
 
 
+def load_env() -> bool:
+    """프로젝트의 .env 파일을 찾아 환경 변수(KRX_ID, KRX_PW 등)로 읽어 들여요.
+
+    현재 폴더에서 위쪽으로 올라가며 .env 를 찾기 때문에, notebooks/ 안에서 실행해도
+    프로젝트 루트의 .env 를 찾아요. 이미 설정된 환경 변수는 덮어쓰지 않아요.
+    .env 를 찾아 읽었으면 True 를 돌려줘요.
+    """
+    try:
+        from dotenv import find_dotenv, load_dotenv
+    except ImportError:  # python-dotenv 가 없으면 터미널에서 export 한 값만 써요
+        return False
+    path = find_dotenv(usecwd=True)
+    return bool(path) and load_dotenv(path, override=False)
+
+
+def has_krx_login() -> bool:
+    """KRX_ID, KRX_PW 가 둘 다 설정되어 있는지 확인해요 (.env 포함)."""
+    load_env()
+    return bool(os.getenv("KRX_ID") and os.getenv("KRX_PW"))
+
+
 def _krx():
+    # pykrx 는 KRX_ID/KRX_PW 환경 변수로 로그인하므로, import 전에 .env 를 먼저 읽어요.
+    load_env()
     from pykrx import stock
 
     return stock
