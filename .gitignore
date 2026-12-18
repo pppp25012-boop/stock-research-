@@ -1,0 +1,17 @@
+# 수집한 데이터는 저장소에 올리지 않아요 (용량이 크고 언제든 다시 받을 수 있음)
+data/*
+!data/.gitkeep
+
+# 비밀 정보
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/

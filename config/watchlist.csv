@@ -1,0 +1,12 @@
+ticker,name,market,asset_type
+005930,삼성전자,KR,stock
+000660,SK하이닉스,KR,stock
+035420,NAVER,KR,stock
+069500,KODEX 200,KR,etf
+360750,TIGER 미국S&P500,KR,etf
+AAPL,Apple,US,stock
+MSFT,Microsoft,US,stock
+SPY,SPDR S&P 500 ETF,US,etf
+QQQ,Invesco QQQ,US,etf
+KS11,KOSPI 지수,KR,index
+^GSPC,S&P 500 지수,US,index

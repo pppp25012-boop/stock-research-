@@ -1,0 +1,120 @@
+# 주식/ETF 포트폴리오 분석 플랫폼
+
+금융 도메인을 공부하면서 **데이터 수집 → 분석 → 포트폴리오 이론 → 대시보드 → 인프라**까지 직접 만들어 보는 개인 프로젝트예요.
+주식 용어는 [`docs/glossary.md`](docs/glossary.md)에 단계별로 정리해 나가요.
+
+## 로드맵
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| 1. 데이터 수집 | pykrx, FinanceDataReader, yfinance로 국내외 주식/ETF 시세 수집, 저장 | 진행 중 |
+| 2. 기초 분석 | 수익률, 변동성, MDD, 상관관계, 베타 | |
+| 3. 포트폴리오 이론 | 효율적 투자선, 샤프지수 최대화, 최소분산, 리밸런싱 백테스트 | |
+| 4. 대시보드 | Streamlit으로 종목 선택 → 성과, 비중 시각화 | |
+| 5. 인프라 | PostgreSQL 저장, Airflow 매일 수집, Docker, AWS/GCP 배포 | |
+
+## 폴더 구조
+
+```
+stock-research-/
+├── config/watchlist.csv          # 관심 종목 목록 (여기에 종목을 추가/삭제하세요)
+├── src/stock_research/
+│   ├── collect.py                # 데이터 소스별 수집 함수 (결과 컬럼을 하나로 통일)
+│   ├── storage.py                # parquet/csv 저장, 불러오기, 종목들을 한 표로 묶기
+│   └── cli.py                    # watchlist 전체를 한 번에 수집하는 명령
+├── notebooks/01_data_collection.ipynb   # 1단계 실습 노트북
+├── docs/glossary.md              # 용어 정리 (1~2단계)
+├── tests/                        # 인터넷 없이 도는 테스트
+└── data/                         # 수집 결과 (git에는 올리지 않음)
+```
+
+## 시작하기
+
+Python 3.10 이상이 필요해요.
+
+```bash
+git clone https://github.com/pppp25012-boop/stock-research-.git
+cd stock-research-
+
+# 가상환경 만들기 (프로젝트마다 패키지를 따로 관리)
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+pip install -r requirements.txt
+pip install -e .                   # src/ 의 코드를 어디서든 import 할 수 있게 설치
+```
+
+## 사용법
+
+### 1) 관심 종목 한 번에 수집
+
+```bash
+python -m stock_research.cli --start 2020-01-01
+```
+
+- 종목별 시세: `data/raw/KR/005930.parquet`, `data/raw/US/AAPL.parquet` ...
+- 수정종가 묶음(2단계 분석용): `data/processed/adj_close.parquet` (행=날짜, 열=종목)
+- 엑셀로 보고 싶으면 `--format csv`
+- 한 종목이 실패해도 나머지는 계속 받고, 마지막에 실패 목록을 보여 줘요.
+
+### 2) 코드에서 직접 쓰기
+
+```python
+from stock_research import collect
+
+samsung = collect.fetch_kr("005930", start="2023-01-01")   # 삼성전자
+kospi   = collect.fetch_kr("KS11",   start="2023-01-01")   # 코스피 지수
+apple   = collect.fetch_us("AAPL",   start="2023-01-01")   # 애플
+```
+
+모든 결과는 같은 컬럼을 가져요: `open, high, low, close, adj_close, volume` (해외는 `dividends, stock_splits` 추가)
+
+### 3) 노트북으로 실습
+
+```bash
+jupyter lab notebooks/01_data_collection.ipynb
+```
+
+## 데이터 소스
+
+| 대상 | 라이브러리 | 로그인 | 비고 |
+|---|---|---|---|
+| 국내 주식/ETF/지수 시세 | FinanceDataReader | 필요 없음 | 네이버 금융 기반, 종가가 수정주가로 제공돼요 |
+| 해외 주식/ETF/지수 시세 | yfinance | 필요 없음 | Yahoo Finance, 종가와 수정종가를 따로 줘요 |
+| 국내 ETF NAV, 시가총액 | pykrx | **KRX 계정 필요** | `--with-krx` 옵션으로 수집 |
+
+### pykrx 로그인 설정 (선택)
+
+최근 pykrx는 KRX 정보데이터시스템 로그인이 필요해요.
+
+1. [data.krx.co.kr](https://data.krx.co.kr)에서 회원가입
+2. 환경 변수 설정 (`.env.example` 참고, `.env` 파일은 git에 올라가지 않아요)
+   ```bash
+   export KRX_ID=아이디
+   export KRX_PW=비밀번호
+   ```
+3. `python -m stock_research.cli --start 2024-01-01 --with-krx`
+
+## 관심 종목 바꾸기
+
+`config/watchlist.csv`를 수정하면 돼요.
+
+| 컬럼 | 값 |
+|---|---|
+| ticker | 국내는 6자리 코드(`005930`), 해외는 영문(`AAPL`), 지수는 `KS11`, `^GSPC` |
+| name | 알아보기 쉬운 이름 |
+| market | `KR` 또는 `US` |
+| asset_type | `stock`, `etf`, `index` (`--with-krx`일 때 ETF는 NAV, 주식은 시가총액을 받아요) |
+
+## 테스트
+
+```bash
+pytest
+```
+
+데이터 소스를 가짜 객체로 바꿔 끼워서, 인터넷 없이 수집 → 저장 → 불러오기 흐름을 확인해요.
+
+## 주의
+
+- 학습용 프로젝트이고, 투자 권유가 아니에요.
+- 무료 데이터 소스는 사이트 사정에 따라 막히거나 형식이 바뀔 수 있어요. 에러가 나면 라이브러리를 최신 버전으로 올려 보세요 (`pip install -U finance-datareader yfinance pykrx`).
