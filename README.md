@@ -21,7 +21,8 @@ stock-research-/
 ├── src/stock_research/
 │   ├── collect.py                # 데이터 소스별 수집 함수 (결과 컬럼을 하나로 통일)
 │   ├── storage.py                # parquet/csv 저장, 불러오기, 종목들을 한 표로 묶기
-│   └── cli.py                    # watchlist 전체를 한 번에 수집하는 명령
+│   ├── cli.py                    # watchlist 전체를 한 번에 수집하는 명령
+│   └── plotting.py               # 차트 한글 폰트 자동 설정
 ├── notebooks/01_data_collection.ipynb   # 1단계 실습 노트북
 ├── docs/glossary.md              # 용어 정리 (1~2단계)
 ├── tests/                        # 인터넷 없이 도는 테스트
@@ -84,6 +85,21 @@ apple   = collect.fetch_us("AAPL",   start="2023-01-01")   # 애플
 ```bash
 jupyter lab notebooks/01_data_collection.ipynb
 ```
+
+차트의 한글 폰트는 `set_korean_font()`가 운영체제에 맞게 자동으로 골라요 (Mac: AppleGothic, Windows: 맑은 고딕).
+
+#### Jupyter 에서 `.venv` 를 커널로 쓰기
+
+conda `(base)`에 있는 Jupyter를 쓰면 노트북이 `.venv`가 아닌 다른 파이썬으로 실행돼서 `No module named 'stock_research'`가 날 수 있어요.
+`.venv`를 Jupyter 커널로 한 번 등록해 두면 해결돼요.
+
+```bash
+source .venv/bin/activate
+python -m ipykernel install --user --name stock-research --display-name "Python (stock-research)"
+```
+
+노트북 오른쪽 위 커널 선택(또는 메뉴 Kernel → Change Kernel)에서 **Python (stock-research)** 를 고르세요.
+제대로 골랐는지는 노트북에서 `import sys; print(sys.executable)`을 실행해 `.venv/bin/python`이 나오는지 보면 돼요.
 
 ## 데이터 소스
 
