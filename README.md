@@ -40,9 +40,19 @@ cd stock-research-
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
-pip install -r requirements.txt
-pip install -e .                   # src/ 의 코드를 어디서든 import 할 수 있게 설치
+pip install -r requirements.txt   # 필요한 패키지 + 우리 코드(stock_research)까지 한 번에 설치
 ```
+
+설치가 잘 됐는지 확인:
+
+```bash
+python -c "import stock_research; print('OK')"
+```
+
+> **`No module named 'stock_research'` 에러가 나면**
+> 1. 가상환경이 켜져 있는지 확인하세요. 프롬프트 앞에 `(.venv)`가 보여야 해요.
+> 2. 프로젝트 폴더(`pyproject.toml`이 있는 곳)에서 `pip install -r requirements.txt`를 다시 실행하세요.
+> 3. conda를 같이 쓰면 `(base)`가 함께 켜져 있어 헷갈릴 수 있어요. `which python`이 `.venv/bin/python`을 가리키는지 확인해 보세요.
 
 ## 사용법
 

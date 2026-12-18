@@ -7,6 +7,18 @@ name = "stock-research"
 version = "0.1.0"
 description = "주식/ETF 포트폴리오 분석 플랫폼 (학습용)"
 requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "finance-datareader>=0.9.90",
+    "pykrx>=1.2",
+    "yfinance>=0.2.50",
+    "python-dotenv>=1.0",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+dev = ["jupyter", "pytest>=8"]
 
 [project.scripts]
 stock-collect = "stock_research.cli:main"
